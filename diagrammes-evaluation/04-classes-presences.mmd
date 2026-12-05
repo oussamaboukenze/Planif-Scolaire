@@ -1,0 +1,71 @@
+classDiagram
+    direction LR
+    class Appel {
+        <<Entity>>
+        -Long id
+        -Long coursId [unique]
+        -Long classeId
+        -LocalDate date
+        -StatutAppel statut
+        -int nbAbsences
+    }
+    class Absence {
+        <<Entity>>
+        -Long id
+        -Long appelId
+        -Long etudiantId
+        -String etudiantNom
+        -String motif
+        -boolean justifiee
+    }
+    class StatutAppel {
+        <<enum>>
+        OUVERT
+        CLOTURE
+    }
+    class CreateAbsenceDto {
+        <<DTO entrée>>
+        @Positive etudiantId
+        etudiantNom
+        motif
+        justifiee
+    }
+    class PresenceService {
+        +onCourse(CourseEvent, cancelled)
+        +record(appelId, CreateAbsenceDto)
+        +getAbsences(appelId)
+    }
+    class PresenceController {
+        <<RestController /api/appels>>
+    }
+    class PlanningClient {
+        <<FeignClient service-planning>>
+        +cours(id) CoursDto
+    }
+    class UtilisateursClient {
+        <<FeignClient service-utilisateurs>>
+        +user(id) UserDto
+    }
+    class Cours_distant {
+        <<distant : service-planning>>
+        Long id
+    }
+    class Classe_distante {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    class User_distant {
+        <<distant : service-utilisateurs>>
+        Long id
+    }
+    Appel "1" --> "*" Absence : appelId (même base)
+    Appel --> StatutAppel
+    PresenceController --> PresenceService
+    PresenceService --> PlanningClient
+    PresenceService --> UtilisateursClient
+    PresenceController ..> CreateAbsenceDto
+    Appel ..> Cours_distant : coursId
+    Appel ..> Classe_distante : classeId (copié depuis l'événement)
+    Absence ..> User_distant : etudiantId
+    PlanningClient ..> Cours_distant : statut REALISE ?
+    UtilisateursClient ..> User_distant : ETUDIANT actif ?

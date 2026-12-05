@@ -1,0 +1,74 @@
+classDiagram
+    direction LR
+    class Classe {
+        <<Entity>>
+        -Long id
+        -String nom
+        -String niveau
+        -int effectifMax
+    }
+    class Enseignant {
+        <<Entity>>
+        -Long id
+        -String nom
+        -String email
+        -String matiere
+        -int chargeMaxHeures
+    }
+    class ClasseDto {
+        <<DTO>>
+        Long id
+        @NotBlank nom
+        @NotBlank niveau
+        @Positive effectifMax
+    }
+    class EnseignantDto {
+        <<DTO>>
+        Long id
+        @NotBlank nom
+        @Email email
+        matiere
+        chargeMaxHeures
+    }
+    class ClasseRepository {
+        <<JpaRepository>>
+    }
+    class EnseignantRepository {
+        <<JpaRepository>>
+    }
+    class ClasseService {
+        +getAll()
+        +getById(id)
+        +create(Classe)
+        +update(id, Classe)
+        +delete(id)
+    }
+    class EnseignantService {
+        +getAll()
+        +getById(id)
+        +create()
+        +update()
+        +delete()
+    }
+    class ClasseController {
+        <<RestController /api/classes>>
+    }
+    class EnseignantController {
+        <<RestController /api/enseignants>>
+    }
+    class ClasseMapper {
+        <<MapStruct>>
+        +toEntity(ClasseDto) Classe
+        +toDto(Classe) ClasseDto
+    }
+    ClasseController --> ClasseService
+    ClasseController --> ClasseMapper
+    ClasseService --> ClasseRepository
+    ClasseRepository --> Classe
+    ClasseMapper ..> ClasseDto
+    ClasseMapper ..> Classe
+    EnseignantController --> EnseignantService
+    EnseignantService --> EnseignantRepository
+    EnseignantRepository --> Enseignant
+    EnseignantController ..> EnseignantDto
+    note for Classe "Service « fournisseur » : aucune référence distante.\nSes ids sont référencés par service-planning (classeId, enseignantId)."

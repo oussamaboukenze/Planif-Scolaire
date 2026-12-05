@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+    class User {
+        <<Entity table utilisateur>>
+        -Long id
+        -String nom
+        -String email [unique]
+        -Role role
+        -boolean actif
+    }
+    class Role {
+        <<enum>>
+        ETUDIANT
+        ENSEIGNANT
+        ADMIN
+    }
+    class UserDto {
+        <<DTO>>
+        @NotBlank nom
+        @NotBlank @Email email
+        @NotNull role
+        actif
+    }
+    class UserService {
+        +getAll()
+        +getById(id)
+        +create()
+        +update()
+        +delete()
+    }
+    class UserController {
+        <<RestController /api/users>>
+    }
+    class UserRepository {
+        <<JpaRepository>>
+    }
+    User --> Role
+    UserController --> UserService
+    UserService --> UserRepository
+    UserRepository --> User
+    UserController ..> UserDto
+    note for User "Service « fournisseur » : aucune référence distante.\nSes ids sont référencés par service-presences (Absence.etudiantId)."

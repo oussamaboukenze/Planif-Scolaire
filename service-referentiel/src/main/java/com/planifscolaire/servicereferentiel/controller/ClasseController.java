@@ -26,6 +26,12 @@ public class ClasseController {
 
     @GetMapping
     public ResponseEntity<List<ClasseDto>> getAll() {
+
+
+
+
+
+
         return ResponseEntity.ok(service.getAll().stream().map(mapper::toDto).toList());
     }
 

@@ -10,6 +10,7 @@
 2. [Architecture globale](#2-architecture-globale)
 3. [Évolution du projet V0 → V6](#3-évolution-du-projet-v0--v6)
 4. [Modèle de données](#4-modèle-de-données)
+   - [Diagrammes de classes par microservice](#diagrammes-de-classes-par-microservice)
 5. [Cycles de vie](#5-cycles-de-vie)
 6. [Scénarios de communication](#6-scénarios-de-communication)
 7. [Résilience et limitation de débit](#7-résilience-et-limitation-de-débit)
@@ -229,6 +230,351 @@ flowchart LR
     S --> F["Client Feign"]
     S --> O["Outbox → Kafka"]
     C -. erreur .-> A["@RestControllerAdvice<br/>ProblemDetail"]
+```
+
+### Diagrammes de classes par microservice
+
+Un diagramme par service. Les classes marquées `<<distant : ...>>` appartiennent à **un autre service** : elles ne sont jamais mappées en JPA (`@ManyToOne` interdit entre services). La flèche pointillée porte le nom de l'identifiant stocké localement, et les clients Feign montrent l'appel HTTP qui vérifie cette référence. Les sources Mermaid et les PNG sont dans [`diagrammes-evaluation/`](diagrammes-evaluation/).
+
+#### service-referentiel
+
+Service fournisseur : aucune référence distante. Ses ids (`classeId`, `enseignantId`) sont utilisés par service-planning.
+
+```mermaid
+classDiagram
+    direction LR
+    class Classe {
+        <<Entity>>
+        -Long id
+        -String nom
+        -String niveau
+        -int effectifMax
+    }
+    class Enseignant {
+        <<Entity>>
+        -Long id
+        -String nom
+        -String email
+        -String matiere
+        -int chargeMaxHeures
+    }
+    class ClasseDto {
+        <<DTO>>
+        Long id
+        @NotBlank nom
+        @NotBlank niveau
+        @Positive effectifMax
+    }
+    class EnseignantDto {
+        <<DTO>>
+        Long id
+        @NotBlank nom
+        @Email email
+        matiere
+        chargeMaxHeures
+    }
+    class ClasseRepository {
+        <<JpaRepository>>
+    }
+    class EnseignantRepository {
+        <<JpaRepository>>
+    }
+    class ClasseService {
+        +getAll()
+        +getById(id)
+        +create(Classe)
+        +update(id, Classe)
+        +delete(id)
+    }
+    class EnseignantService {
+        +getAll()
+        +getById(id)
+        +create()
+        +update()
+        +delete()
+    }
+    class ClasseController {
+        <<RestController /api/classes>>
+    }
+    class EnseignantController {
+        <<RestController /api/enseignants>>
+    }
+    class ClasseMapper {
+        <<MapStruct>>
+        +toEntity(ClasseDto) Classe
+        +toDto(Classe) ClasseDto
+    }
+    ClasseController --> ClasseService
+    ClasseController --> ClasseMapper
+    ClasseService --> ClasseRepository
+    ClasseRepository --> Classe
+    ClasseMapper ..> ClasseDto
+    ClasseMapper ..> Classe
+    EnseignantController --> EnseignantService
+    EnseignantService --> EnseignantRepository
+    EnseignantRepository --> Enseignant
+    EnseignantController ..> EnseignantDto
+    note for Classe "Service « fournisseur » : aucune référence distante.\nSes ids sont référencés par service-planning (classeId, enseignantId)."
+```
+
+#### service-planning
+
+`Cours` référence une classe et un enseignant de service-referentiel par id, vérifiés via `ReferentielClient`. La vue enrichie appelle aussi service-presences via `PresencesClient`.
+
+```mermaid
+classDiagram
+    direction LR
+    class Cours {
+        <<Entity>>
+        -Long id
+        -Long classeId
+        -Long enseignantId
+        -String matiere
+        -LocalDateTime dateHeure
+        -String salle
+        -StatutCours statut
+        -int nbAbsencesSignalees
+        -String idempotencyKey
+    }
+    class StatutCours {
+        <<enum>>
+        PLANIFIE
+        REALISE
+        ANNULE
+    }
+    class CreateCoursDto {
+        <<DTO entrée>>
+        @NotNull @Positive classeId
+        @NotNull @Positive enseignantId
+        @NotBlank matiere
+        @NotNull dateHeure
+        @NotBlank salle
+    }
+    class CoursDtoFull {
+        <<DTO composé>>
+        ClasseDto classe
+        EnseignantDto enseignant
+        List~AbsenceDto~ absences
+    }
+    class CoursService {
+        +create(CreateCoursDto, idempotencyKey)
+        +transition(id, statut)
+        +getDetail(id) CoursDtoFull
+        +onAbsence(AbsenceEvent)
+    }
+    class CoursController {
+        <<RestController /api/cours>>
+    }
+    class CoursRepository {
+        <<JpaRepository>>
+        +conflicts(date, ens, classe, salle)
+    }
+    class ReferentielClient {
+        <<FeignClient service-referentiel>>
+        +classe(id) ClasseDto
+        +enseignant(id) EnseignantDto
+    }
+    class PresencesClient {
+        <<FeignClient service-presences>>
+        +appelDuCours(coursId)
+        +absencesAppel(appelId)
+    }
+    class Classe_distante {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    class Enseignant_distant {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    Cours --> StatutCours
+    CoursController --> CoursService
+    CoursService --> CoursRepository
+    CoursRepository --> Cours
+    CoursService --> ReferentielClient
+    CoursService --> PresencesClient
+    CoursController ..> CreateCoursDto
+    CoursService ..> CoursDtoFull
+    Cours ..> Classe_distante : classeId (pas de @ManyToOne)
+    Cours ..> Enseignant_distant : enseignantId (pas de @ManyToOne)
+    ReferentielClient ..> Classe_distante : vérifie l'existence
+    ReferentielClient ..> Enseignant_distant : vérifie l'existence
+```
+
+#### service-presences
+
+`Appel` → `Absence` est la seule vraie relation JPA (même base). `coursId`, `classeId` et `etudiantId` sont des références distantes vers planning, referentiel et utilisateurs.
+
+```mermaid
+classDiagram
+    direction LR
+    class Appel {
+        <<Entity>>
+        -Long id
+        -Long coursId [unique]
+        -Long classeId
+        -LocalDate date
+        -StatutAppel statut
+        -int nbAbsences
+    }
+    class Absence {
+        <<Entity>>
+        -Long id
+        -Long appelId
+        -Long etudiantId
+        -String etudiantNom
+        -String motif
+        -boolean justifiee
+    }
+    class StatutAppel {
+        <<enum>>
+        OUVERT
+        CLOTURE
+    }
+    class CreateAbsenceDto {
+        <<DTO entrée>>
+        @Positive etudiantId
+        etudiantNom
+        motif
+        justifiee
+    }
+    class PresenceService {
+        +onCourse(CourseEvent, cancelled)
+        +record(appelId, CreateAbsenceDto)
+        +getAbsences(appelId)
+    }
+    class PresenceController {
+        <<RestController /api/appels>>
+    }
+    class PlanningClient {
+        <<FeignClient service-planning>>
+        +cours(id) CoursDto
+    }
+    class UtilisateursClient {
+        <<FeignClient service-utilisateurs>>
+        +user(id) UserDto
+    }
+    class Cours_distant {
+        <<distant : service-planning>>
+        Long id
+    }
+    class Classe_distante {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    class User_distant {
+        <<distant : service-utilisateurs>>
+        Long id
+    }
+    Appel "1" --> "*" Absence : appelId (même base)
+    Appel --> StatutAppel
+    PresenceController --> PresenceService
+    PresenceService --> PlanningClient
+    PresenceService --> UtilisateursClient
+    PresenceController ..> CreateAbsenceDto
+    Appel ..> Cours_distant : coursId
+    Appel ..> Classe_distante : classeId (copié depuis l'événement)
+    Absence ..> User_distant : etudiantId
+    PlanningClient ..> Cours_distant : statut REALISE ?
+    UtilisateursClient ..> User_distant : ETUDIANT actif ?
+```
+
+#### service-utilisateurs
+
+Service fournisseur : aucune référence distante. Ses ids sont utilisés par service-presences (`Absence.etudiantId`).
+
+```mermaid
+classDiagram
+    direction LR
+    class User {
+        <<Entity table utilisateur>>
+        -Long id
+        -String nom
+        -String email [unique]
+        -Role role
+        -boolean actif
+    }
+    class Role {
+        <<enum>>
+        ETUDIANT
+        ENSEIGNANT
+        ADMIN
+    }
+    class UserDto {
+        <<DTO>>
+        @NotBlank nom
+        @NotBlank @Email email
+        @NotNull role
+        actif
+    }
+    class UserService {
+        +getAll()
+        +getById(id)
+        +create()
+        +update()
+        +delete()
+    }
+    class UserController {
+        <<RestController /api/users>>
+    }
+    class UserRepository {
+        <<JpaRepository>>
+    }
+    User --> Role
+    UserController --> UserService
+    UserService --> UserRepository
+    UserRepository --> User
+    UserController ..> UserDto
+    note for User "Service « fournisseur » : aucune référence distante.\nSes ids sont référencés par service-presences (Absence.etudiantId)."
+```
+
+#### notification-service
+
+Aucun appel Feign : le service consomme les topics Kafka et garde seulement le `coursId` reçu dans l'événement.
+
+```mermaid
+classDiagram
+    direction LR
+    class NotificationDelivery {
+        <<Entity>>
+        -UUID eventId
+        -Long coursId
+        -String eventType
+        -NotificationStatus status
+        -String recipient
+        -String subject
+        -Instant createdAt
+        -Instant sentAt
+        -String lastError
+    }
+    class NotificationStatus {
+        <<enum>>
+        PENDING
+        SENT
+        FAILED
+    }
+    class NotificationKafkaListener {
+        <<KafkaListener>>
+        course-scheduled
+        course-cancelled
+        absence-recorded
+    }
+    class NotificationService {
+        +sendCourseNotification()
+        +sendAbsenceNotification()
+        +findByCours(coursId)
+    }
+    class NotificationController {
+        <<RestController /api/notifications>>
+    }
+    class Cours_distant {
+        <<distant : service-planning>>
+        Long id
+    }
+    NotificationDelivery --> NotificationStatus
+    NotificationKafkaListener --> NotificationService
+    NotificationController --> NotificationService
+    NotificationDelivery ..> Cours_distant : coursId (reçu dans l'événement)
 ```
 
 ---

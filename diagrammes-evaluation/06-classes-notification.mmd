@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+    class NotificationDelivery {
+        <<Entity>>
+        -UUID eventId
+        -Long coursId
+        -String eventType
+        -NotificationStatus status
+        -String recipient
+        -String subject
+        -Instant createdAt
+        -Instant sentAt
+        -String lastError
+    }
+    class NotificationStatus {
+        <<enum>>
+        PENDING
+        SENT
+        FAILED
+    }
+    class NotificationKafkaListener {
+        <<KafkaListener>>
+        course-scheduled
+        course-cancelled
+        absence-recorded
+    }
+    class NotificationService {
+        +sendCourseNotification()
+        +sendAbsenceNotification()
+        +findByCours(coursId)
+    }
+    class NotificationController {
+        <<RestController /api/notifications>>
+    }
+    class Cours_distant {
+        <<distant : service-planning>>
+        Long id
+    }
+    NotificationDelivery --> NotificationStatus
+    NotificationKafkaListener --> NotificationService
+    NotificationController --> NotificationService
+    NotificationDelivery ..> Cours_distant : coursId (reçu dans l'événement)

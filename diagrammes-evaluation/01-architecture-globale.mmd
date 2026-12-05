@@ -1,0 +1,32 @@
+flowchart TB
+    U(["👤 Navigateur"]) --> F["Frontend · server.mjs :4200"]
+    F -->|"/api/**"| G["API Gateway :8080"]
+    G <-->|rate limit| RD[("Redis :6379")]
+
+    subgraph INFRA["Infrastructure Spring Cloud"]
+        direction LR
+        CR[/"📁 config-repo/"/] --> CS["Config Server :8888"]
+        E["Eureka · service-registry :8761"]
+    end
+    G -.->|"1. où est le service ?"| E
+
+    subgraph METIER["Microservices métier (chacun sa base H2)"]
+        direction LR
+        R["service-referentiel :8081<br/>Classe, Enseignant"]
+        PL["service-planning :8082<br/>Cours"]
+        PR["service-presences :8083<br/>Appel, Absence"]
+        US["service-utilisateurs :8085<br/>User"]
+        N["notification-service :8084<br/>NotificationDelivery"]
+    end
+    G -->|"2. lb://… selon le Path"| METIER
+
+    PL -->|Feign| R
+    PL -->|Feign| PR
+    PR -->|Feign| PL
+    PR -->|Feign| US
+
+    METIER <==>|"événements"| K[("Kafka :9092")]
+    N -->|SMTP| M["Mailpit :8025"]
+
+    METIER -.->|"s'enregistrent"| E
+    METIER -.->|"lisent leur config"| CS

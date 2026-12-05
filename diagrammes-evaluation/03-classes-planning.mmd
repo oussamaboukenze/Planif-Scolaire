@@ -1,0 +1,77 @@
+classDiagram
+    direction LR
+    class Cours {
+        <<Entity>>
+        -Long id
+        -Long classeId
+        -Long enseignantId
+        -String matiere
+        -LocalDateTime dateHeure
+        -String salle
+        -StatutCours statut
+        -int nbAbsencesSignalees
+        -String idempotencyKey
+    }
+    class StatutCours {
+        <<enum>>
+        PLANIFIE
+        REALISE
+        ANNULE
+    }
+    class CreateCoursDto {
+        <<DTO entrée>>
+        @NotNull @Positive classeId
+        @NotNull @Positive enseignantId
+        @NotBlank matiere
+        @NotNull dateHeure
+        @NotBlank salle
+    }
+    class CoursDtoFull {
+        <<DTO composé>>
+        ClasseDto classe
+        EnseignantDto enseignant
+        List~AbsenceDto~ absences
+    }
+    class CoursService {
+        +create(CreateCoursDto, idempotencyKey)
+        +transition(id, statut)
+        +getDetail(id) CoursDtoFull
+        +onAbsence(AbsenceEvent)
+    }
+    class CoursController {
+        <<RestController /api/cours>>
+    }
+    class CoursRepository {
+        <<JpaRepository>>
+        +conflicts(date, ens, classe, salle)
+    }
+    class ReferentielClient {
+        <<FeignClient service-referentiel>>
+        +classe(id) ClasseDto
+        +enseignant(id) EnseignantDto
+    }
+    class PresencesClient {
+        <<FeignClient service-presences>>
+        +appelDuCours(coursId)
+        +absencesAppel(appelId)
+    }
+    class Classe_distante {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    class Enseignant_distant {
+        <<distant : service-referentiel>>
+        Long id
+    }
+    Cours --> StatutCours
+    CoursController --> CoursService
+    CoursService --> CoursRepository
+    CoursRepository --> Cours
+    CoursService --> ReferentielClient
+    CoursService --> PresencesClient
+    CoursController ..> CreateCoursDto
+    CoursService ..> CoursDtoFull
+    Cours ..> Classe_distante : classeId (pas de @ManyToOne)
+    Cours ..> Enseignant_distant : enseignantId (pas de @ManyToOne)
+    ReferentielClient ..> Classe_distante : vérifie l'existence
+    ReferentielClient ..> Enseignant_distant : vérifie l'existence
