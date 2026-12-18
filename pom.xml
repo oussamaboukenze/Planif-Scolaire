@@ -7,6 +7,12 @@
     <packaging>pom</packaging>
     <name>Planif-Scolaire</name>
     <modules>
+        <module>tp8/contrat-event</module>
+        <module>tp8/transport</module>
+        <module>tp8/commandes-service</module>
+        <module>tp8/clients-service</module>
+        <module>tp8/catalogue-service</module>
+        <module>tp8/notification-service</module>
         <module>service-referentiel</module>
         <module>service-utilisateurs</module>
         <module>service-planning</module>
