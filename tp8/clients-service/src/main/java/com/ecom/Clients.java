@@ -1,5 +1,7 @@
 package com.ecom;
 
+import com.ecom.transport.journal.Inbox;
+
 import com.ecom.contratevent.client.*;
 import com.ecom.contratevent.commande.CommandeCreeeEvent;
 import com.ecom.transport.Publication;
@@ -20,16 +22,20 @@ class Client {
 
 @Service
 class Clients {
+    private final Inbox inbox;
     private final EntityManager base;
     private final Publication publication;
 
-    Clients(EntityManager base, Publication publication) {
+    Clients(EntityManager base, Publication publication, Inbox inbox) {
+        this.inbox = inbox;
         this.base = base;
         this.publication = publication;
     }
 
     @Transactional
     public void valider(CommandeCreeeEvent fait) {
+        if (!inbox.marquerTraite(fait.eventId())) return;
+
         var commande = fait.commande();
         Client client = base.find(Client.class, commande.clientId());
         if (client == null || !client.actif) {

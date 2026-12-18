@@ -40,4 +40,14 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+    <build>
+        <resources>
+            <resource>
+                <directory>../../config-repo</directory>
+                <includes>
+                    <include>tp8.properties</include>
+                </includes>
+            </resource>
+        </resources>
+    </build>
 </project>

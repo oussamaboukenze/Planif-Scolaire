@@ -1,5 +1,7 @@
 package com.ecom;
 
+import com.ecom.transport.journal.Inbox;
+
 import com.ecom.contratevent.commande.CommandeAnnuleeEvent;
 import com.ecom.contratevent.catalogue.*;
 import com.ecom.contratevent.client.CommandeClientValideeEvent;
@@ -31,16 +33,20 @@ class Reservation {
 
 @Service
 class Catalogue {
+    private final Inbox inbox;
     private final EntityManager base;
     private final Publication publication;
 
-    Catalogue(EntityManager base, Publication publication) {
+    Catalogue(EntityManager base, Publication publication, Inbox inbox) {
+        this.inbox = inbox;
         this.base = base;
         this.publication = publication;
     }
 
     @Transactional
     public void reserver(CommandeClientValideeEvent fait) {
+        if (!inbox.marquerTraite(fait.eventId())) return;
+
         var commande = fait.commande();
         if (base.find(Reservation.class, commande.id()) != null) return;
 
@@ -79,6 +85,8 @@ class Catalogue {
 
     @Transactional
     public void liberer(CommandeAnnuleeEvent fait) {
+        if (!inbox.marquerTraite(fait.eventId())) return;
+
         var reservation = base.find(Reservation.class, fait.commande().id(), LockModeType.PESSIMISTIC_WRITE);
         if (reservation == null || !"ACQUISE".equals(reservation.statut)) return;
 

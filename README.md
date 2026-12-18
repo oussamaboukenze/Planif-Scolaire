@@ -1,5 +1,7 @@
 # Planif-Scolaire
 
+Le [laboratoire des jalons 8.0 et 8.1](tp8/README.md) contient la saga e-commerce, les tests de reprise et la transposition au projet scolaire.
+
 > Planification des cours et suivi des absences avec une architecture **microservices Spring Boot / Spring Cloud**.
 
 ![Java 17](https://img.shields.io/badge/Java-17-orange) ![Spring Boot 3.5.6](https://img.shields.io/badge/Spring%20Boot-3.5.6-brightgreen) ![Spring Cloud 2025.0.0](https://img.shields.io/badge/Spring%20Cloud-2025.0.0-blue) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-black) ![H2](https://img.shields.io/badge/DB-H2%20par%20service-lightgrey)

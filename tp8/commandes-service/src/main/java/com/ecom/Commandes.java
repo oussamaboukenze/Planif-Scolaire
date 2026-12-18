@@ -1,5 +1,7 @@
 package com.ecom;
 
+import com.ecom.transport.journal.Inbox;
+
 import com.ecom.contratevent.catalogue.*;
 import com.ecom.contratevent.client.*;
 import com.ecom.contratevent.commande.*;
@@ -25,10 +27,12 @@ interface DepotCommandes extends JpaRepository<Commande, Long> {
 @Service
 @Transactional
 class Commandes {
+    private final Inbox inbox;
     private final DepotCommandes depot;
     private final Publication publication;
 
-    Commandes(DepotCommandes depot, Publication publication) {
+    Commandes(DepotCommandes depot, Publication publication, Inbox inbox) {
+        this.inbox = inbox;
         this.depot = depot;
         this.publication = publication;
     }
@@ -62,6 +66,8 @@ class Commandes {
     }
 
     public void reagir(Evenement fait) {
+        if (!inbox.marquerTraite(fait.eventId())) return;
+
         if (fait instanceof CommandeAnnuleeEvent) {
             // Ne jamais produire une seconde annulation en réponse à la première.
             if (depot.transition(fait.commande().id(), fait.correlationId(), ANNULEE,

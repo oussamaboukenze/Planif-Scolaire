@@ -1,22 +1,32 @@
 package com.ecom.transport;
 
 import com.ecom.contratevent.commun.Evenement;
-import org.slf4j.LoggerFactory;
+import com.ecom.transport.journal.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.annotation.*;
 
 @Component
-public record Publication(ApplicationEventPublisher bus, KafkaTemplate<String, Object> kafka) {
-    public void publier(Evenement fait) {
-        bus.publishEvent(fait);
+public class Publication {
+    private final ApplicationEventPublisher bus;
+    private final ObjectMapper json;
+    private final Outbox journal;
+
+    public Publication(ApplicationEventPublisher bus, ObjectMapper json, Outbox journal) {
+        this.bus = bus;
+        this.json = json;
+        this.journal = journal;
     }
 
-    @TransactionalEventListener
-    public void apresCommit(Evenement fait) {
-        kafka.send(fait.topic(), fait.commande().id().toString(), fait).whenComplete((ack, erreur) -> {
-            if (erreur != null) LoggerFactory.getLogger(Publication.class).error("Perte " + fait.eventId(), erreur);
-        });
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publier(Evenement fait) {
+        try {
+            var ligne = new OutboxEvent(fait, json.writeValueAsString(fait));
+            bus.publishEvent(journal.save(ligne));
+        } catch (JsonProcessingException erreur) {
+            throw new IllegalStateException("Événement non sérialisable", erreur);
+        }
     }
 }
