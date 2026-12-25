@@ -56,6 +56,8 @@ class SchoolFlowTest {
                                         + "-flow;DB_CLOSE_DELAY=-1",
                                 "--spring.jpa.hibernate.ddl-auto=create-drop",
                                 "--spring.kafka.bootstrap-servers=" + broker.getBrokersAsString(),
+                                // Classpath commun : seed-demo.sql serait celui du premier module trouvé.
+                                "--APP_SEED_LOCATION=optional:classpath:aucun.sql",
                                 "--app.export.enabled=false",
                                 "--spring.main.banner-mode=off",
                                 "--logging.level.root=WARN",
@@ -94,7 +96,9 @@ class SchoolFlowTest {
 
     @Test
     void completeHttpFeignKafkaWorkflow() throws Exception {
-        try (var reference = start(ServiceReferentielApplication.class, "service-referentiel");
+        // Ce service n'a pas de data.sql : sur le classpath commun, il chargerait celui d'un autre module.
+        try (var reference = start(ServiceReferentielApplication.class, "service-referentiel",
+                        "--spring.sql.init.mode=never");
                 var planning =
                         start(
                                 PlanningApplication.class,
